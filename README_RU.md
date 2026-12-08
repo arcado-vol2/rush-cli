@@ -2,6 +2,17 @@
 
 [**ENGLISH VERSION**](https://readme_en/)
 
+```
+                              █████
+                             ░░███
+ ████████  █████ ████  █████  ░███████
+░░███░░███░░███ ░███  ███░░   ░███░░███
+ ░███ ░░░  ░███ ░███ ░░█████  ░███ ░███
+ ░███      ░███ ░███  ░░░░███ ░███ ░███
+ █████     ░░████████ ██████  ████ █████
+░░░░░       ░░░░░░░░ ░░░░░░  ░░░░ ░░░░░
+```
+
 **rush** — "RU Simple Help", "Russian Student Helper", "Russian Utility Syntax for Humans", "because RUssian Students Hate formatting". Назвать можно по-разному, а суть одна.
 
 **rush** — минималистичный язык разметки текстов, придуманный специально для их оформления на русском языке без переключения раскладки.
@@ -13,7 +24,6 @@
 ```
 git clone https://github.com/arcado-vol2/rush-cli.git
 cd rush-cli
-git submodule update --init --recursive
 cargo build --release
 ```
 

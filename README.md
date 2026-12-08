@@ -2,6 +2,17 @@
 
 [**РУССКАЯ ВЕРСИЯ**](README.md)
 
+```
+                              █████
+                             ░░███
+ ████████  █████ ████  █████  ░███████
+░░███░░███░░███ ░███  ███░░   ░███░░███
+ ░███ ░░░  ░███ ░███ ░░█████  ░███ ░███
+ ░███      ░███ ░███  ░░░░███ ░███ ░███
+ █████     ░░████████ ██████  ████ █████
+░░░░░       ░░░░░░░░ ░░░░░░  ░░░░ ░░░░░
+```
+
 **Rush** — "RU Simple Help", "Russian Student Helper", "Russian Utility Syntax for Humans", "because RUssian Students Hate formatting". Call it what you like, the idea stays the same.
 
 **Rush** — a minimalist markup language designed specifically for formatting texts in Russian without switching the keyboard layout.
@@ -13,7 +24,6 @@ For now the installer is built only for Windows with [Inno Setup](https://jrsoft
 ```
 git clone https://github.com/arcado-vol2/rush-cli.git
 cd rush-cli
-git submodule update --init --recursive
 cargo build --release
 ```
 

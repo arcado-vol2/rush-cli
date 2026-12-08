@@ -117,6 +117,7 @@ struct RawDocumentOptions {
     single: Option<yaml_serde::Value>,
     no_js: Option<yaml_serde::Value>,
     theme: Option<yaml_serde::Value>,
+    lang: Option<yaml_serde::Value>
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -141,6 +142,7 @@ struct OutDocumentOptions {
     single: bool,
     no_js: bool,
     theme: &'static str,
+    lang: &'static str
 }
 
 #[derive(Serialize)]
@@ -172,6 +174,7 @@ impl ProjectFile {
                 single: self.config.single,
                 no_js: self.config.no_js,
                 theme: self.config.theme.out_name(),
+                lang: self.config.languge.out_name()
             },
             build: OutBuild {
                 input: relative_to(&self.input, root),
@@ -214,12 +217,15 @@ impl ProjectFile {
         if let Some(theme) = get_enum_param(raw.document.theme, "document.theme", &mut warnings) {
             out.config.theme = theme;
         }
+        if let Some(lang) = get_enum_param(raw.document.lang, "document.lang", &mut warnings) {
+            out.config.languge = lang;
+        }
         if let Some(input) = path_param(raw.build.input, "build.input", &mut warnings) {
             out.input = input;
         }
         if let Some(output) = path_param(raw.build.output, "build.output", &mut warnings) {
             out.output = output;
-        }
+        }        
         if let Some(content) = raw.content {
             out.content = parse_content(&content, &mut warnings);
         }
@@ -405,7 +411,7 @@ fn get_enum_param<T: ConfigConst>(value: Option<yaml_serde::Value>, key: &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rush_lib::{DocOut, DocStyle, Theme};
+    use rush_lib::{DocOut, DocStyle, Theme, Language};
 
     fn check(src: &str, style: DocStyle, warnings: Vec<ConfigWarning>) {
         let (out, w) = ProjectFile::parse(src);
@@ -630,7 +636,7 @@ content:
         fs::create_dir_all(&root).unwrap();
         let abs = std::env::temp_dir().join("abs_out");
         let project = ProjectFile {
-            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark },
+            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark, languge: Language::Russian},
             input: root.join("text"),
             output: abs.clone(),
             content: vec![

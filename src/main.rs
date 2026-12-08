@@ -1,14 +1,28 @@
 use core::fmt;
-use std::{error::Error, env, fs::{self, OpenOptions}, io, path::{Path, PathBuf}, process::ExitCode};
+use std::{error::Error, env, fs::{self, OpenOptions}, path::{Path, PathBuf}, process::ExitCode};
 
-use rush_lib::{Config, ConfigConst, DocOut, DocStyle, Project, Theme};
+use rush_lib::{Config, ConfigConst, DocOut, DocStyle, Language, Project, Theme};
 
 use crate::{AddError::UnsupportedExtension, clean::Dirs};
 use crate::config::{ConfigWarning, ContentEntry, ContentEntryKind, ProjectFile, PROJECT_FILE};
 use clap::{Parser, ValueEnum, Subcommand};
+use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
+use std::io::{self, Write};
 
 mod clean;
 mod config;
+
+
+const BANNER: &str = r#"
+                              █████     
+                             ░░███      
+ ████████  █████ ████  █████  ░███████  
+░░███░░███░░███ ░███  ███░░   ░███░░███ 
+ ░███ ░░░  ░███ ░███ ░░█████  ░███ ░███ 
+ ░███      ░███ ░███  ░░░░███ ░███ ░███ 
+ █████     ░░████████ ██████  ████ █████
+░░░░░       ░░░░░░░░ ░░░░░░  ░░░░ ░░░░░ 
+"#;
 
 #[derive(ValueEnum, Clone, Copy, Debug)]
 enum Style {
@@ -75,6 +89,22 @@ impl fmt::Display for OutType {
 }
 
 
+#[derive(ValueEnum, Clone, Copy, Debug)]
+enum LangArg {
+    Russian, 
+    English
+}
+
+impl fmt::Display for LangArg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Russian => write!(f, "ru"),
+            Self::English => write!(f, "en")
+        }
+    }
+}
+
+
 #[derive(Subcommand, Debug)]
 enum Command {
     /// Create a new project
@@ -101,7 +131,10 @@ enum Command {
         src_name: String,
         #[arg(long, default_value = "out")]
         /// How to name the out folder
-        out_name: String
+        out_name: String,
+        /// Language for fixed named objects 
+        #[arg(short, long, value_enum, default_value_t = LangArg::Russian)]
+        lang: LangArg
     },
     /// Build the current project
     Build {
@@ -152,7 +185,7 @@ enum Command {
 }
 
 #[derive(Parser, Debug)]
-#[command(name="rush", version, about)]
+#[command(name="rush", version, about, before_help = BANNER)]
 struct Args {
     #[command(subcommand)]
     command: Command,
@@ -184,12 +217,157 @@ impl From<rush_lib::ProjectWarning> for Warning {
     }
 }
 
+struct DisplayFeature(rush_lib::Feature);
+
+impl fmt::Display for DisplayFeature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.0 {
+            rush_lib::Feature::Paging => write!(f, "paging"),
+            rush_lib::Feature::Color => write!(f, "colored text"),
+            rush_lib::Feature::Underline => write!(f, "underlined text"),
+            rush_lib::Feature::Strike => write!(f, "strikethrow text"),
+            rush_lib::Feature::MergedCells => write!(f, "merged cells in table"),
+            rush_lib::Feature::ColumnWidths => write!(f, "column width in table"),
+            rush_lib::Feature::ImageScale => write!(f, "image scaling"),
+            rush_lib::Feature::Formula => write!(f, "math formulas"),
+            rush_lib::Feature::Notes => write!(f, "notes"),
+        }
+    }
+}
+
+
+
+fn print_error(msg: impl fmt::Display) {
+    let mut stderr = StandardStream::stderr(ColorChoice::Auto);
+    stderr.set_color(ColorSpec::new().set_fg(Some(Color::Red))).unwrap();
+    writeln!(stderr, "{msg}").unwrap();
+    stderr.reset().unwrap();
+}
+
+fn print_success(msg: impl fmt::Display) {
+    let mut stdout = StandardStream::stdout(ColorChoice::Auto);
+    stdout.set_color(ColorSpec::new().set_fg(Some(Color::Green))).unwrap();
+    writeln!(stdout, "{msg}").unwrap();
+    stdout.reset().unwrap();
+}
+
+fn pretty_warning(warns: Vec<Warning>) {
+    let mut stdout = StandardStream::stdout(ColorChoice::Auto);
+    for warn in warns {
+        match warn {
+            Warning::Config(w) => {
+                stdout.set_color(ColorSpec::new().set_fg(Some(Color::Yellow)).set_bold(true)).unwrap();
+                write!(stdout, "Config warning").unwrap();
+                stdout.reset().unwrap();
+                print!(": ");
+                match w {
+                    ConfigWarning::_Unreadable(_) => unreachable!("never created"),
+                    ConfigWarning::InvalidYaml(e) => println!("Invalid YAML, error: `{e}`"),
+                    ConfigWarning::WrongType { key } => println!("Key `{key}` has the wrong type"),
+                    ConfigWarning::UnknownValue { key, value } => println!("Unknown value `{value}` at key `{key}`"),
+                    ConfigWarning::EmptyPath { key } => println!("Path at key `{key}` is empty"),
+                    ConfigWarning::ContentWrongType { expected } => println!("`content` has the wrong type, expected `{expected}`"),
+                    ConfigWarning::ContentMissingKey { key } => println!("`content` is missing key `{key}`"),
+                    ConfigWarning::ContentKeyWrongType { key } => println!("Key `{key}` in `content` has the wrong type"),
+                    ConfigWarning::ContentUnexpectedKind { value } => println!("Unexpected kind `{value}` in `content`, only `dir` and `file` are supported"),
+                    ConfigWarning::ContentUnexpectedKey { key } => println!("Unexpected key `{key}` in `content`"),
+                    ConfigWarning::ContentEmptyPath => println!("Empty path in `content`"),
+                }
+            }
+            Warning::Lib(w) => {
+                stdout.set_color(ColorSpec::new().set_fg(Some(Color::Yellow)).set_bold(true)).unwrap();
+                write!(stdout, "Library warning ").unwrap();
+                match w {
+                    rush_lib::Warning::Project(project_warning) => {
+                        write!(stdout, "[project]").unwrap();
+                        stdout.reset().unwrap();
+                        print!(": ");
+                        match project_warning {
+                            rush_lib::ProjectWarning::FileNameCollision(name) => println!("file `{name}` is already in project.yaml"),
+                            rush_lib::ProjectWarning::UnknownContentPath(path) => println!("can't resolve path `{path}`"),
+                            rush_lib::ProjectWarning::DuplicateContent(name) => println!("content entry `{name}` occurs more than once"),
+                            rush_lib::ProjectWarning::NotInContent(name) => println!("file `{name}` is not in project.yaml"),
+                        }
+                    },
+                    rush_lib::Warning::Render(render_warning) => {
+                        if let Some(file) = &render_warning.file {
+                            write!(stdout, "[render] at file `{file}`").unwrap();
+                        } else {
+                            write!(stdout, "[render]").unwrap();
+                        }
+                        
+                        stdout.reset().unwrap();
+                        print!(": ");
+                        
+                        
+                        match render_warning.kind {
+                            rush_lib::RenderWarningKind::UnresolvedRef { kind, name } => 
+                                println!("couldn't find named object of type `{kind}` with name `{name}`"),
+                            rush_lib::RenderWarningKind::UnresolvedNote(n) => 
+                                println!("couldn't find definition for note `{n}`"),
+                            rush_lib::RenderWarningKind::UnresolvedImage(name) =>
+                                println!("couldn't find image with name `{name}`"),
+                            rush_lib::RenderWarningKind::InvalidUrl(value) => 
+                                println!("invalid URL `{value}`"),
+                            rush_lib::RenderWarningKind::InvalidFormula(value) => 
+                                println!("MathJax interpreter error: {}", value),
+                            rush_lib::RenderWarningKind::FileNotInContent(file) =>
+                                println!("fixed render couldn't find file `{file}` in content"),
+                            rush_lib::RenderWarningKind::ImageSizeUnknown(file) =>
+                                println!("fixed render couldn't get image size for `{file}`"),
+                            rush_lib::RenderWarningKind::BlockTallerThanPage =>
+                                println!("block is taller than the page"),
+                            rush_lib::RenderWarningKind::Unsupported(feature) =>
+                                match render_warning.origin {
+                                    rush_lib::Origin::Content => println!("feature `{}` is unsupported", DisplayFeature(feature)),
+                                    rush_lib::Origin::Style(doc_style) => println!("feature `{1}` is unsupported for style `{0}`", doc_style.out_name(), DisplayFeature(feature)),
+                                    rush_lib::Origin::Backend(doc_out) => println!("feature `{1}` is unsupported for output format `{0}`", doc_out.out_name(), DisplayFeature(feature)),
+                                },
+                            rush_lib::RenderWarningKind::UnsupportedTheme(theme) =>
+                                match render_warning.origin {
+                                    rush_lib::Origin::Content => println!("theme `{}` is unsupported", theme.out_name()),
+                                    rush_lib::Origin::Style(doc_style) => println!("theme `{1}` is unsupported for style `{0}`", doc_style.out_name(), theme.out_name()),
+                                    rush_lib::Origin::Backend(doc_out) => println!("theme `{1}` is unsupported for output format `{0}`", doc_out.out_name(), theme.out_name()),
+                                },
+                            rush_lib::RenderWarningKind::UnknownProgrammingLanguage(lang) =>
+                                println!("code block uses an unknown programming language or file extension `{lang}`"),
+                            rush_lib::RenderWarningKind::TooLongFormula { max, received } =>
+                                println!("formula is too long for the page, got `{received}`, maximum `{max}`"),
+                            rush_lib::RenderWarningKind::MathMissingGlyphs(items) => {
+                                print!("selected math font is missing glyphs: ");
+                                let mut first = true;
+                                for it in items {
+                                    if first {
+                                        first = false;
+                                    } else {
+                                        print!(", ")
+                                    }
+                                    print!("`{it}`");
+                                }
+                                println!();
+                            }
+                            rush_lib::RenderWarningKind::UnsupportedLanguage { requested, fallback } => {
+                                 match render_warning.origin {
+                                    rush_lib::Origin::Content => println!("language `{0}` is unsupported, fallback to {1}", requested.out_name(), fallback.out_name()),
+                                    rush_lib::Origin::Style(doc_style) => println!("language `{1}` is unsupported for style `{0}`, fallback to {2}", doc_style.out_name(), requested.out_name(), fallback.out_name()),
+                                    rush_lib::Origin::Backend(doc_out) => println!("language `{1}` is unsupported for output format `{0}`, fallback to {2}", doc_out.out_name(), requested.out_name(), fallback.out_name()),
+                                }
+                            },
+                        }
+                    },
+                }
+            }
+        }
+    }
+}
+
+
 fn main() -> ExitCode {
     let args = Args::parse();
     match args.command {
-        Command::New { name, style, out_type, single, no_js, theme, src_name, out_name } => {
-            if let Err(e) = new(&name, &src_name, &out_name, style, out_type, single, no_js, theme) {
-                eprintln!("Failed to create new project: {e}");
+        Command::New { name, style, out_type, single, no_js, theme, src_name, out_name, lang } => {
+            if let Err(e) = new(&name, &src_name, &out_name, style, out_type, single, no_js, theme, lang) {
+                print_error(format!("Failed to create new project: {e}"));
                 return  ExitCode::FAILURE;
             }
             println!("Successfully created new project '{name}'");
@@ -202,7 +380,7 @@ fn main() -> ExitCode {
                     return ExitCode::SUCCESS;
                 },
                 Err(e) => {
-                    eprintln!("Failed to add new file or dir: {e}");
+                    print_error(format!("Failed to add new file or dir: {e}"));
                     return  ExitCode::FAILURE;
                 }
             }
@@ -214,7 +392,7 @@ fn main() -> ExitCode {
                     return ExitCode::SUCCESS;
                 }
                 Err(e) => {
-                    eprintln!("Failed to rename: {e}");
+                    print_error(format!("Failed to rename: {e}"));
                     return ExitCode::FAILURE;
                 }
             }
@@ -222,14 +400,18 @@ fn main() -> ExitCode {
         Command::Build { path, out, single, no_js, theme } => {
             match build(path, out, single, no_js, theme.map(Theme::from)) {
                 Ok(warnings) => {
-                    for w in &warnings {
-                        println!("{w:?}");
+                    let wl = warnings.len();
+                    pretty_warning(warnings);
+                    if wl == 0 {
+                        print_success("Project has been built!");
+                    } else {
+                        print_success(format!("\nProject has been built! {wl} warning{}", if wl == 1 { "" } else { "s" }));
                     }
-                    println!("Project has been built! {} warnings", warnings.len());
+                    
                     return ExitCode::SUCCESS;
                 },
                 Err(e) => {
-                    eprintln!("Failed to build project: {e}");
+                    print_error(format!("Failed to build project: {e}"));
                     return  ExitCode::FAILURE;
                 }
             }
@@ -245,18 +427,18 @@ fn main() -> ExitCode {
                     return ExitCode::SUCCESS;
                 },
                 Ok(Removed::NotInProject) => {
-                    eprintln!("File '{name}' not found in project");
+                    print_error(format!("File '{name}' not found in project"));
                     return  ExitCode::FAILURE;
                 },
                 Err(e) => {
-                    eprintln!("Failed to remove file: {e}");
+                    print_error(format!("Failed to remove file: {e}"));
                     return  ExitCode::FAILURE;
                 }
             }
         }
         Command::List => {
             if let Err(e) = list() {
-                eprintln!("Failed to list the project: {e}");
+                print_error(format!("Failed to list the project: {e}"));
                 return ExitCode::FAILURE;
             }
             return ExitCode::SUCCESS;
@@ -265,7 +447,7 @@ fn main() -> ExitCode {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutType, single: bool, no_js: bool, theme: ThemeArg) -> io::Result<()> {
+fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutType, single: bool, no_js: bool, theme: ThemeArg, lang: LangArg) -> io::Result<()> {
     let mut root = env::current_dir()?;
     root.push(file_name(name)?);
     let src_dir = root.join(src_name);
@@ -279,6 +461,7 @@ fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutTy
         single,
         no_js,
         theme: theme.into(),
+        languge: Language::from_name(&lang.to_string()).expect("every Style has a Language"),
     };
     ProjectFile { config, input: src_dir, output: out_dir, content: Vec::new() }.save(&root)
 }

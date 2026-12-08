@@ -1,5 +1,17 @@
 \:\,README(РУССКАЯ ВЕРСИЯ):
 
+\// 0
+                              █████     
+                             ░░███      
+ ████████  █████ ████  █████  ░███████  
+░░███░░███░░███ ░███  ███░░   ░███░░███ 
+ ░███ ░░░  ░███ ░███ ░░█████  ░███ ░███ 
+ ░███      ░███ ░███  ░░░░███ ░███ ░███ 
+ █████     ░░████████ ██████  ████ █████
+░░░░░       ░░░░░░░░ ░░░░░░  ░░░░ ░░░░░ 
+\//                                        
+                                        
+                                        
 
 \:Rush: -- "RU Simple Help", "Russian Student Helper", "Russian Utility Syntax for Humans", "because RUssian Students Hate formatting". Call it what you like, the idea stays the same.
 
@@ -12,7 +24,6 @@ For now the installer is built only for Windows with \,https://jrsoftware.org/is
 \// 0
 git clone https://github.com/arcado-vol2/rush-cli.git
 cd rush-cli
-git submodule update --init --recursive
 cargo build --release
 \//
 

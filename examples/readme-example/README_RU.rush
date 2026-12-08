@@ -1,5 +1,15 @@
 \:\,README_EN(ENGLISH VERSION):
 
+\// 0
+                              █████     
+                             ░░███      
+ ████████  █████ ████  █████  ░███████  
+░░███░░███░░███ ░███  ███░░   ░███░░███ 
+ ░███ ░░░  ░███ ░███ ░░█████  ░███ ░███ 
+ ░███      ░███ ░███  ░░░░███ ░███ ░███ 
+ █████     ░░████████ ██████  ████ █████
+░░░░░       ░░░░░░░░ ░░░░░░  ░░░░ ░░░░░ 
+\//
 
 \:rush: -- "RU Simple Help", "Russian Student Helper", "Russian Utility Syntax for Humans", "because RUssian Students Hate formatting". Назвать можно по-разному, а суть одна.
 
@@ -12,7 +22,6 @@
 \// 0
 git clone https://github.com/arcado-vol2/rush-cli.git
 cd rush-cli
-git submodule update --init --recursive
 cargo build --release
 \//
 
