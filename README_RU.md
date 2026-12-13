@@ -1,6 +1,6 @@
 # rush
 
-[**ENGLISH VERSION**](https://readme_en/)
+[**ENGLISH VERSION**](README.md)
 
 ```
                               █████
