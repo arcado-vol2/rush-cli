@@ -1,5 +1,5 @@
 use core::fmt;
-use std::{error::Error, env, fs::{self, OpenOptions}, path::{Path, PathBuf}, process::ExitCode};
+use std::{env, error::Error, fs::{self, OpenOptions}, path::{Path, PathBuf}, process::ExitCode};
 
 use rush_lib::{Config, ConfigConst, DocOut, DocStyle, Language, Project, Theme};
 
@@ -76,14 +76,17 @@ enum OutType {
     /// Create a Markdown MDX tree in the output,
     /// or one Markdown file if the project is single.
     /// With this output type, all images are copied to the output directory.
-    Markdown
+    Markdown,
+    /// Create a DOCX
+    Docx
 }
 
 impl fmt::Display for OutType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Html => write!(f, "html"),
-            Self::Markdown => write!(f, "markdown")
+            Self::Markdown => write!(f, "markdown"),
+        Self::Docx => write!(f, "docx")
         }
     }
 }
@@ -134,7 +137,10 @@ enum Command {
         out_name: String,
         /// Language for fixed named objects 
         #[arg(short, long, value_enum, default_value_t = LangArg::Russian)]
-        lang: LangArg
+        lang: LangArg,
+        /// Do not add name of file to header
+        #[arg(long)]
+        no_names_as_header: bool,
     },
     /// Build the current project
     Build {
@@ -231,6 +237,7 @@ impl fmt::Display for DisplayFeature {
             rush_lib::Feature::ImageScale => write!(f, "image scaling"),
             rush_lib::Feature::Formula => write!(f, "math formulas"),
             rush_lib::Feature::Notes => write!(f, "notes"),
+            rush_lib::Feature::PagingTableHeaders => write!(f, "tables with headers on each page")
         }
     }
 }
@@ -287,6 +294,8 @@ fn pretty_warning(warns: Vec<Warning>) {
                             rush_lib::ProjectWarning::UnknownContentPath(path) => println!("can't resolve path `{path}`"),
                             rush_lib::ProjectWarning::DuplicateContent(name) => println!("content entry `{name}` occurs more than once"),
                             rush_lib::ProjectWarning::NotInContent(name) => println!("file `{name}` is not in project.yaml"),
+                            rush_lib::ProjectWarning::ImageNotReadable { name, why } => println!("image `{name}` not readable, error: {why}"),
+                            rush_lib::ProjectWarning::ImageCollision(_) => todo!(),
                         }
                     },
                     rush_lib::Warning::Render(render_warning) => {
@@ -313,8 +322,6 @@ fn pretty_warning(warns: Vec<Warning>) {
                                 println!("MathJax interpreter error: {}", value),
                             rush_lib::RenderWarningKind::FileNotInContent(file) =>
                                 println!("fixed render couldn't find file `{file}` in content"),
-                            rush_lib::RenderWarningKind::ImageSizeUnknown(file) =>
-                                println!("fixed render couldn't get image size for `{file}`"),
                             rush_lib::RenderWarningKind::BlockTallerThanPage =>
                                 println!("block is taller than the page"),
                             rush_lib::RenderWarningKind::Unsupported(feature) =>
@@ -365,8 +372,8 @@ fn pretty_warning(warns: Vec<Warning>) {
 fn main() -> ExitCode {
     let args = Args::parse();
     match args.command {
-        Command::New { name, style, out_type, single, no_js, theme, src_name, out_name, lang } => {
-            if let Err(e) = new(&name, &src_name, &out_name, style, out_type, single, no_js, theme, lang) {
+        Command::New { name, style, out_type, single, no_js, theme, src_name, out_name, lang, no_names_as_header } => {
+            if let Err(e) = new(&name, &src_name, &out_name, style, out_type, single, no_js, theme, lang, no_names_as_header, false) {
                 print_error(format!("Failed to create new project: {e}"));
                 return  ExitCode::FAILURE;
             }
@@ -447,7 +454,7 @@ fn main() -> ExitCode {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutType, single: bool, no_js: bool, theme: ThemeArg, lang: LangArg) -> io::Result<()> {
+fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutType, single: bool, no_js: bool, theme: ThemeArg, lang: LangArg, no_name_as_header: bool, no_toc_in_single: bool) -> io::Result<()> {
     let mut root = env::current_dir()?;
     root.push(file_name(name)?);
     let src_dir = root.join(src_name);
@@ -462,6 +469,9 @@ fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutTy
         no_js,
         theme: theme.into(),
         languge: Language::from_name(&lang.to_string()).expect("every Style has a Language"),
+        front_page: None,
+        no_toc_in_single,
+        no_name_as_header
     };
     ProjectFile { config, input: src_dir, output: out_dir, content: Vec::new() }.save(&root)
 }
@@ -586,7 +596,8 @@ fn build(root: Option<PathBuf>, redef_out_type: Option<OutType>, redef_single: O
     if let Some(redef_out_type ) = redef_out_type {
         match redef_out_type {
             OutType::Html => file.config.out = rush_lib::DocOut::Html,
-            OutType::Markdown => file.config.out = rush_lib::DocOut::Markdown
+            OutType::Markdown => file.config.out = rush_lib::DocOut::Markdown,
+            OutType::Docx => file.config.out = rush_lib::DocOut::Docx
         }
     }
     if let Some(single) = redef_single {
@@ -615,14 +626,6 @@ fn build(root: Option<PathBuf>, redef_out_type: Option<OutType>, redef_single: O
         create_parent(&dst)?;
         fs::write(dst, out.data)?;
         written.push(out.path);
-    }
-    if !dirs.same() {
-        for image in project.images() {
-            let dst = file.output.join(image);
-            create_parent(&dst)?;
-            fs::copy(file.input.join(image), dst)?;
-            written.push(image.to_owned());
-        }
     }
     if dirs.overlap() {
         dirs.save_manifest(&written)?;

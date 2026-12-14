@@ -1,7 +1,10 @@
 document:
   style: blog
-  out: html
-  single: false
+  out: markdown
+  single:
+    active: false
+    front_page: none
+    no_toc: false
   no_js: false
   theme: auto
 build:

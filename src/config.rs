@@ -114,10 +114,19 @@ struct RawProjectFile {
 struct RawDocumentOptions {
     style: Option<yaml_serde::Value>,
     out: Option<yaml_serde::Value>,
-    single: Option<yaml_serde::Value>,
+    single: RawSingleOptions,
     no_js: Option<yaml_serde::Value>,
+    no_names_as_header: Option<yaml_serde::Value>,
     theme: Option<yaml_serde::Value>,
     lang: Option<yaml_serde::Value>
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default)]
+struct RawSingleOptions {
+    active: Option<yaml_serde::Value>,
+    front_page: Option<yaml_serde::Value>,
+    no_toc: Option<yaml_serde::Value>,
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -139,7 +148,8 @@ struct OutProjectFile<'a> {
 struct OutDocumentOptions {
     style: &'static str,
     out: &'static str,
-    single: bool,
+    single: OutSingle,
+    no_names_as_header: bool,
     no_js: bool,
     theme: &'static str,
     lang: &'static str
@@ -149,6 +159,13 @@ struct OutDocumentOptions {
 struct OutBuild {
     input: String,
     output: String,
+}
+
+#[derive(Serialize)]
+struct OutSingle {
+    active: bool,
+    front_page: &'static str,
+    no_toc: bool,
 }
 
 fn relative_to(path: &Path, root: &Path) -> String {
@@ -171,8 +188,13 @@ impl ProjectFile {
             document: OutDocumentOptions {
                 style: self.config.style.out_name(),
                 out: self.config.out.out_name(),
-                single: self.config.single,
+                single: OutSingle { 
+                    active: self.config.single,
+                    front_page: "none",
+                    no_toc: self.config.no_toc_in_single, 
+                },
                 no_js: self.config.no_js,
+                no_names_as_header: self.config.no_name_as_header,
                 theme: self.config.theme.out_name(),
                 lang: self.config.languge.out_name()
             },
@@ -208,8 +230,14 @@ impl ProjectFile {
         if let Some(doc_out) = get_enum_param(raw.document.out, "document.out", &mut warnings) {
             out.config.out = doc_out;
         }
-        if let Some(single) = bool_param(raw.document.single, "document.single", &mut warnings) {
+        if let Some(single) = bool_param(raw.document.single.active, "document.single.active", &mut warnings) {
             out.config.single = single;
+        }
+        if let Some(no_toc) = bool_param(raw.document.single.no_toc, "document.single.no_toc", &mut warnings) {
+            out.config.no_toc_in_single = no_toc;
+        }
+        if let Some(no_names) = bool_param(raw.document.no_names_as_header, "document.no_names_as_header", &mut warnings) {
+            out.config.no_name_as_header = no_names;
         }
         if let Some(no_js) = bool_param(raw.document.no_js, "document.no_js", &mut warnings) {
             out.config.no_js = no_js;
@@ -495,7 +523,7 @@ mod tests {
 
     #[test]
     fn single_value() {
-        let (out, w) = ProjectFile::parse("document:\n  single: true");
+        let (out, w) = ProjectFile::parse("document:\n  single:\n    active: true");
         assert!(out.config.single);
         assert!(w.is_empty());
         assert!(!ProjectFile::parse("").0.config.single);
@@ -503,9 +531,9 @@ mod tests {
 
     #[test]
     fn single_wrong_type_falls_back() {
-        let (out, w) = ProjectFile::parse("document:\n  single: \"да\"");
+        let (out, w) = ProjectFile::parse("document:\n  single:\n    active: \"да\"");
         assert!(!out.config.single);
-        assert_eq!(w, vec![ConfigWarning::WrongType { key: "document.single" }]);
+        assert_eq!(w, vec![ConfigWarning::WrongType { key: "document.single.active" }]);
     }
 
     #[test]
@@ -636,7 +664,7 @@ content:
         fs::create_dir_all(&root).unwrap();
         let abs = std::env::temp_dir().join("abs_out");
         let project = ProjectFile {
-            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark, languge: Language::Russian},
+            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark, languge: Language::Russian, no_name_as_header: false, no_toc_in_single: false, front_page: None},
             input: root.join("text"),
             output: abs.clone(),
             content: vec![
