@@ -237,7 +237,8 @@ impl fmt::Display for DisplayFeature {
             rush_lib::Feature::ImageScale => write!(f, "image scaling"),
             rush_lib::Feature::Formula => write!(f, "math formulas"),
             rush_lib::Feature::Notes => write!(f, "notes"),
-            rush_lib::Feature::PagingTableHeaders => write!(f, "tables with headers on each page")
+            rush_lib::Feature::PagingTableHeaders => write!(f, "tables with headers on each page"),
+            rush_lib::Feature::HangingNotes => write!(f, "handing notes"),
         }
     }
 }
