@@ -469,10 +469,10 @@ fn new(name: &str, src_name: &str, out_name: &str, style: Style, out_type: OutTy
         single,
         no_js,
         theme: theme.into(),
-        languge: Language::from_name(&lang.to_string()).expect("every Style has a Language"),
         front_page: None,
         no_toc_in_single,
-        no_name_as_header
+        no_name_as_header,
+        language:  Language::from_name(&lang.to_string()).expect("every Style has a Language"),
     };
     ProjectFile { config, input: src_dir, output: out_dir, content: Vec::new() }.save(&root)
 }

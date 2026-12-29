@@ -196,7 +196,7 @@ impl ProjectFile {
                 no_js: self.config.no_js,
                 no_names_as_header: self.config.no_name_as_header,
                 theme: self.config.theme.out_name(),
-                lang: self.config.languge.out_name()
+                lang: self.config.language.out_name()
             },
             build: OutBuild {
                 input: relative_to(&self.input, root),
@@ -246,7 +246,7 @@ impl ProjectFile {
             out.config.theme = theme;
         }
         if let Some(lang) = get_enum_param(raw.document.lang, "document.lang", &mut warnings) {
-            out.config.languge = lang;
+            out.config.language = lang;
         }
         if let Some(input) = path_param(raw.build.input, "build.input", &mut warnings) {
             out.input = input;
@@ -664,7 +664,7 @@ content:
         fs::create_dir_all(&root).unwrap();
         let abs = std::env::temp_dir().join("abs_out");
         let project = ProjectFile {
-            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark, languge: Language::Russian, no_name_as_header: false, no_toc_in_single: false, front_page: None},
+            config: Config { style: DocStyle::Blog, out: DocOut::Html, single: true, no_js: true, theme: Theme::Dark, language: Language::Russian, no_name_as_header: false, no_toc_in_single: false, front_page: None},
             input: root.join("text"),
             output: abs.clone(),
             content: vec![

@@ -1,6 +1,6 @@
 document:
   style: blog
-  out: markdown
+  out: html
   single:
     active: false
     front_page: none
